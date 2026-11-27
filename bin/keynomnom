@@ -1,0 +1,30 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "optparse"
+require_relative "../lib/keynomnom"
+
+opts = { probability: 0.3, safe_word: "unlock", timeout: nil, dry_run: false, debug: false,
+         toggle_combo: Keynomnom::Filter::DEFAULT_TOGGLE, quit_combo: Keynomnom::Filter::DEFAULT_QUIT }
+parser = OptionParser.new do |o|
+  o.banner = "Usage: keynomnom [options] /dev/input/eventN"
+  o.on("-p", "--probability P", Float, "drop probability 0..1 (default 0.3)") { |v| opts[:probability] = v }
+  o.on("-w", "--safe-word WORD", "typing this toggles safe mode (default unlock)") { |v| opts[:safe_word] = v }
+  o.on("-t", "--timeout SECS", Float, "auto-exit after SECS (recommended while testing)") { |v| opts[:timeout] = v }
+  o.on("-n", "--dry-run", "don't grab or emit; only print what would be dropped") { |v| opts[:dry_run] = v }
+  o.on("-d", "--debug", "log every key event and decision to stderr") { |v| opts[:debug] = v }
+  o.on("-l", "--list", "list keyboard devices and exit") do
+    Keynomnom::Devices.list.each { |d| puts format("%-22s %s%s", d.path, d.name, d.keyboard ? "  [keyboard]" : "") }
+    exit
+  end
+  o.on("--toggle-combo COMBO", "safe mode toggle (default ctrl+alt+s)") { |v| opts[:toggle_combo] = v }
+  o.on("--quit-combo COMBO", "quit combo (default ctrl+alt+q)") { |v| opts[:quit_combo] = v }
+  o.separator "\nCombos look like ctrl+alt+s; keys: letters, digits, f1-f12, esc, space, enter, tab, backspace,\nand modifiers ctrl, shift, alt, meta."
+end
+parser.parse!
+device = ARGV.shift or abort(parser.help)
+
+filter = Keynomnom::Filter.new(probability: opts[:probability], safe_word: opts[:safe_word],
+                                  toggle_combo: opts[:toggle_combo], quit_combo: opts[:quit_combo])
+Keynomnom::Eater.new(device: device, filter: filter, timeout: opts[:timeout],
+                        dry_run: opts[:dry_run], debug: opts[:debug]).run
